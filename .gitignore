@@ -1,0 +1,13 @@
+.build/
+.swiftpm/
+DerivedData/
+dist/
+*.xcuserdata/
+*.xcodeproj/
+*.xcworkspace/
+*.wav
+*.m4a
+*.log
+.env
+.env.*
+.DS_Store
