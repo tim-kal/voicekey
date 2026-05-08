@@ -10,6 +10,7 @@ VoiceKey is early. The core dictation loop works, but these are the main gaps be
 - In-app controls to delete the OpenAI API key and local history.
 - Better visible diagnostics when global shortcuts or Accessibility insertion fail.
 - Direct text insertion fallback for apps where paste confirmation is unreliable.
+- Retry queue for more than one cached recording.
 
 ## Transcription
 
@@ -36,6 +37,7 @@ VoiceKey is early. The core dictation loop works, but these are the main gaps be
 - Privacy policy for public distribution.
 - Crash-safe temporary audio cleanup on launch.
 - Explicit network timeout and retry policy.
+- Automatic retry/backoff for transient OpenAI upload failures.
 - Basic automated tests for privacy defaults, history storage, and provider selection.
 
 ## Known Limitations

@@ -7,9 +7,10 @@ VoiceKey is a local macOS dictation utility. It records audio only while the con
 - OpenAI API key: stored in macOS Keychain under service `local.voicekey.app`.
 - Settings: stored in `UserDefaults`.
 - History: stored at `~/Library/Application Support/VoiceKey/history.jsonl`.
+- Last retry recording: stored at `~/Library/Application Support/VoiceKey/last-recording.m4a` with metadata in `last-recording.json`.
 - Temporary audio: written to the system temp directory during transcription and deleted after the request completes.
 
-History storage is permissioned to the current user only (`0700` app support directory, `0600` history file). Transcript text is not stored by default. Users can opt in from Settings.
+History and retry-audio storage are permissioned to the current user only (`0700` app support directory, `0600` files). Transcript text is not stored by default. Users can opt in from Settings. The retry recording can be deleted from the VoiceKey menu.
 
 ## Data Sent Over The Network
 
@@ -41,11 +42,13 @@ These permissions are powerful. Do not install modified builds from untrusted so
 - Existing clipboard is restored after confirmed insertion.
 - If insertion cannot be confirmed, the transcript is left on the clipboard as a fallback.
 - Temporary audio is removed after transcription.
+- The latest recording is cached for retry before transcription begins, so network failures do not lose the audio.
 - Build script signs with hardened runtime enabled.
 
 ## Known Limitations
 
 - If the process is killed during a transcription, a temporary `.m4a` file may remain until the OS clears the temp directory.
+- The last retry recording may contain sensitive speech. Clear it from the menu if the recording should not remain on disk.
 - Dictation audio and transcript text are processed by OpenAI when the OpenAI provider is selected.
 - Local model downloads rely on external model hosting and should use pinned/approved model identifiers for public builds.
 - Accessibility confirmation depends on the target app exposing focused text through macOS Accessibility.

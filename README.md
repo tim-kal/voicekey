@@ -9,6 +9,7 @@ It is built as a native Swift/AppKit utility with privacy-conscious defaults:
 - OpenAI transcription with a bring-your-own API key
 - optional local Parakeet v3 transcription test mode
 - focused-app paste insertion with clipboard restoration on confirmed insert
+- retry of the latest cached recording after network/model failures
 - local usage and cost estimates
 - transcript text history disabled by default
 
@@ -94,6 +95,8 @@ If global shortcuts do not work, restart VoiceKey after granting permissions.
 - Hold `Fn` or `Option + Space` to record; release to transcribe and insert.
 - Press `Fn + Space` to lock dictation on; press it again to stop and insert.
 - The overlay shows recording time, active model, audio size, and transcribing/inserting state.
+- If transcription fails, use `VK -> Retry Last Recording` to retry the same audio with the current provider/model.
+- Use `VK -> Clear Last Recording` to delete the cached retry audio.
 
 Direct `Fn` capture depends on macOS Input Monitoring permission and keyboard settings. If holding `Fn` does nothing, set:
 
@@ -136,6 +139,7 @@ Hidden smoke-test command:
 - API keys are stored in Keychain.
 - Transcript text is not stored by default.
 - Usage metadata is stored locally for history/cost estimates.
+- The latest recording is cached locally as retry audio until another recording replaces it or you clear it.
 - Temporary audio files are deleted after transcription.
 - Clipboard contents are temporarily used for insertion and restored when insertion is confirmed.
 

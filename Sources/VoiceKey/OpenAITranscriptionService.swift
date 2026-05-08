@@ -16,7 +16,14 @@ struct OpenAITranscriptionService {
             .file(name: "file", filename: "dictation.m4a", mimeType: "audio/mp4", data: audio)
             .data
 
-        let (data, response) = try await URLSession.shared.upload(for: request, from: body)
+        let session = URLSession(configuration: Self.sessionConfiguration)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.upload(for: request, from: body)
+        } catch {
+            throw Self.userFacingNetworkError(error)
+        }
         guard let http = response as? HTTPURLResponse else {
             throw VoiceKeyError.transcriptionFailed("OpenAI returned a non-HTTP response.")
         }
@@ -33,6 +40,31 @@ struct OpenAITranscriptionService {
             throw VoiceKeyError.transcriptionFailed("OpenAI returned an empty transcript.")
         }
         return text
+    }
+}
+
+private extension OpenAITranscriptionService {
+    static var sessionConfiguration: URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 180
+        configuration.timeoutIntervalForResource = 300
+        configuration.waitsForConnectivity = true
+        return configuration
+    }
+
+    static func userFacingNetworkError(_ error: Error) -> Error {
+        guard let urlError = error as? URLError else {
+            return VoiceKeyError.transcriptionFailed("OpenAI transcription failed due to a network error. The latest recording was cached and can be retried.")
+        }
+
+        switch urlError.code {
+        case .timedOut:
+            return VoiceKeyError.transcriptionFailed("OpenAI transcription timed out. The latest recording was cached and can be retried.")
+        case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+            return VoiceKeyError.transcriptionFailed("OpenAI transcription could not reach the network. The latest recording was cached and can be retried.")
+        default:
+            return VoiceKeyError.transcriptionFailed("OpenAI transcription failed: \(urlError.localizedDescription). The latest recording was cached and can be retried.")
+        }
     }
 }
 

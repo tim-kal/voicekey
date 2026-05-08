@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var todayUsageItem: NSMenuItem!
     private var weekUsageItem: NSMenuItem!
     private var totalUsageItem: NSMenuItem!
+    private var retryLastRecordingItem: NSMenuItem!
+    private var clearLastRecordingItem: NSMenuItem!
     private var coordinator: DictationCoordinator!
     private var hotkeyManager: HotkeyManager!
     private var overlay: VoiceOverlayController!
@@ -28,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             localParakeet: LocalParakeetTranscriptionService(),
             inserter: TextInserter(),
             history: history,
+            lastRecordingStore: LastRecordingStore(),
             onStatusChange: { [weak self] status in
                 self?.setStatus(status)
                 self?.overlay?.update(status: status)
@@ -78,6 +81,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Start Dictation", action: #selector(startDictation), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Stop Dictation", action: #selector(stopDictation), keyEquivalent: ""))
+        retryLastRecordingItem = NSMenuItem(title: "Retry Last Recording", action: #selector(retryLastRecording), keyEquivalent: "r")
+        retryLastRecordingItem.isEnabled = false
+        menu.addItem(retryLastRecordingItem)
+        clearLastRecordingItem = NSMenuItem(title: "Clear Last Recording", action: #selector(clearLastRecording), keyEquivalent: "")
+        clearLastRecordingItem.isEnabled = false
+        menu.addItem(clearLastRecordingItem)
         menu.addItem(NSMenuItem(title: "Preload Local Parakeet", action: #selector(preloadLocalParakeet), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Unload Local Parakeet", action: #selector(unloadLocalParakeet), keyEquivalent: ""))
         menu.addItem(.separator())
@@ -125,6 +134,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func stopDictation() {
         coordinator.stopDictation()
+    }
+
+    @objc private func retryLastRecording() {
+        coordinator.retryLastRecording()
+    }
+
+    @objc private func clearLastRecording() {
+        coordinator.lastRecordingStore.clear()
+        retryLastRecordingItem.isEnabled = false
+        clearLastRecordingItem.isEnabled = false
+        setStatus("Ready")
     }
 
     @objc private func preloadLocalParakeet() {
@@ -203,6 +223,8 @@ extension AppDelegate: NSMenuDelegate {
         todayUsageItem.title = usageTitle("Today", coordinator.history.summary(period: .today))
         weekUsageItem.title = usageTitle("This week", coordinator.history.summary(period: .week))
         totalUsageItem.title = usageTitle("Total", coordinator.history.summary(period: .total))
+        retryLastRecordingItem.isEnabled = coordinator.canRetryLastRecording
+        clearLastRecordingItem.isEnabled = coordinator.canRetryLastRecording
     }
 
     private func usageTitle(_ label: String, _ summary: UsageSummary) -> String {

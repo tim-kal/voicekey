@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/.build/app/VoiceKey.app"
 DIST_DIR="$ROOT/dist"
-VERSION="0.1.0"
+VERSION="0.1.1"
 ZIP_PATH="$DIST_DIR/VoiceKey-$VERSION-macos.zip"
 
 cd "$ROOT"

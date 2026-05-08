@@ -6,6 +6,7 @@ final class DictationCoordinator {
     let settings: SettingsStore
     let keychain: KeychainStore
     let history: HistoryStore
+    let lastRecordingStore: LastRecordingStore
 
     private let recorder: AudioRecorder
     private let transcription: OpenAITranscriptionService
@@ -40,6 +41,7 @@ final class DictationCoordinator {
         localParakeet: LocalParakeetTranscriptionService,
         inserter: TextInserter,
         history: HistoryStore,
+        lastRecordingStore: LastRecordingStore,
         onStatusChange: @escaping (String) -> Void
     ) {
         self.settings = settings
@@ -49,6 +51,7 @@ final class DictationCoordinator {
         self.localParakeet = localParakeet
         self.inserter = inserter
         self.history = history
+        self.lastRecordingStore = lastRecordingStore
         self.onStatusChange = onStatusChange
     }
 
@@ -76,11 +79,39 @@ final class DictationCoordinator {
         onStatusChange("Transcribing")
 
         Task {
-            await transcribeAndInsert(recording)
+            do {
+                let cached = try lastRecordingStore.save(recording)
+                try? FileManager.default.removeItem(at: recording.url)
+                await transcribeAndInsert(cached.recordingFile, trigger: activeTrigger ?? "unknown")
+            } catch {
+                try? FileManager.default.removeItem(at: recording.url)
+                activeTrigger = nil
+                onStatusChange("Failed")
+                showError("Could not cache recording", error)
+            }
         }
     }
 
-    private func transcribeAndInsert(_ recording: RecordingFile) async {
+    func retryLastRecording() {
+        guard let cached = lastRecordingStore.cachedRecording else {
+            showError("No recording to retry", VoiceKeyError.noCachedRecording)
+            return
+        }
+
+        guard !recorder.isRecording else { return }
+        activeTrigger = "retry"
+        onStatusChange("Transcribing")
+
+        Task {
+            await transcribeAndInsert(cached.recordingFile, trigger: "retry")
+        }
+    }
+
+    var canRetryLastRecording: Bool {
+        lastRecordingStore.cachedRecording != nil
+    }
+
+    private func transcribeAndInsert(_ recording: RecordingFile, trigger: String) async {
         let provider = settings.transcriptionProvider
         let openAIModel = settings.transcriptionModel
         let model = provider.historyModelName(openAIModel: openAIModel)
@@ -116,7 +147,7 @@ final class DictationCoordinator {
                 id: UUID(),
                 date: Date(),
                 appName: FrontmostApp.currentName(),
-                trigger: activeTrigger ?? "unknown",
+                trigger: trigger,
                 model: model,
                 durationSeconds: recording.durationSeconds,
                 audioBytes: audioBytes,
@@ -132,7 +163,7 @@ final class DictationCoordinator {
                 id: UUID(),
                 date: Date(),
                 appName: FrontmostApp.currentName(),
-                trigger: activeTrigger ?? "unknown",
+                trigger: trigger,
                 model: model,
                 durationSeconds: recording.durationSeconds,
                 audioBytes: audioBytes,
@@ -142,11 +173,11 @@ final class DictationCoordinator {
                 errorMessage: sanitizedError(error)
             ))
             onStatusChange("Failed")
-            showError("Dictation failed", error)
+            activeTrigger = nil
+            showError("Dictation failed", error, offerRetry: true)
         }
 
         activeTrigger = nil
-        try? FileManager.default.removeItem(at: recording.url)
     }
 
     func preloadLocalParakeet() {
@@ -245,12 +276,23 @@ final class DictationCoordinator {
         return size.intValue
     }
 
-    private func showError(_ title: String, _ error: Error) {
+    private func showError(_ title: String, _ error: Error, offerRetry: Bool = false) {
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = String(describing: error)
+        let retryHint = offerRetry && canRetryLastRecording
+            ? "\n\nThe latest recording is cached. You can retry it from the VoiceKey menu, or choose Retry now."
+            : ""
+        alert.informativeText = sanitizedError(error) + retryHint
         alert.alertStyle = .warning
-        alert.runModal()
+        if offerRetry && canRetryLastRecording {
+            alert.addButton(withTitle: "Retry")
+            alert.addButton(withTitle: "OK")
+            if alert.runModal() == .alertFirstButtonReturn {
+                retryLastRecording()
+            }
+        } else {
+            alert.runModal()
+        }
     }
 
     private func sanitizedError(_ error: Error) -> String {
@@ -270,6 +312,7 @@ enum VoiceKeyError: LocalizedError {
     case audioFileTooLarge(Int)
     case localRecordingTooLong(Double)
     case recordingDidNotStart
+    case noCachedRecording
     case transcriptionFailed(String)
 
     var errorDescription: String? {
@@ -287,6 +330,8 @@ enum VoiceKeyError: LocalizedError {
             return String(format: "Local Parakeet currently supports short test dictations up to %.0f seconds. This recording was %.0f seconds.", RecordingLimits.maxLocalParakeetDurationSeconds, seconds)
         case .recordingDidNotStart:
             return "Recording did not start."
+        case .noCachedRecording:
+            return "There is no cached recording to retry yet."
         case .transcriptionFailed(let message):
             return message
         }
