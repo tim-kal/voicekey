@@ -43,6 +43,7 @@ These permissions are powerful. Do not install modified builds from untrusted so
 - If insertion cannot be confirmed, the transcript is left on the clipboard as a fallback.
 - Temporary audio is removed after transcription.
 - The latest recording is cached for retry before transcription begins, so network failures do not lose the audio.
+- Dictation failures are shown in the floating overlay instead of a blocking system alert.
 - Build script signs with hardened runtime enabled.
 
 ## Known Limitations

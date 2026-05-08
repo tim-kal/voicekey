@@ -7,20 +7,24 @@ final class VoiceOverlayController: NSObject {
     private let detailLabel = NSTextField(labelWithString: "")
     private let waveform = WaveformView()
     private let progress = NSProgressIndicator()
+    private let retryButton = NSButton(title: "Retry", target: nil, action: nil)
     private let levelProvider: () -> Double
     private let statusProvider: () -> RecordingStatus?
     private let modelTitleProvider: () -> String
+    private let retryHandler: () -> Void
     private var timer: Timer?
     private var hideWorkItem: DispatchWorkItem?
 
     init(
         levelProvider: @escaping () -> Double,
         statusProvider: @escaping () -> RecordingStatus?,
-        modelTitleProvider: @escaping () -> String
+        modelTitleProvider: @escaping () -> String,
+        retryHandler: @escaping () -> Void
     ) {
         self.levelProvider = levelProvider
         self.statusProvider = statusProvider
         self.modelTitleProvider = modelTitleProvider
+        self.retryHandler = retryHandler
         panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 272, height: 56),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -48,14 +52,31 @@ final class VoiceOverlayController: NSObject {
         case "Ready":
             hideSoon()
         case "Failed", "Recording failed":
-            showMessage("Failed", hideAfter: 1.6)
+            showMessage("Failed", detail: "", hideAfter: 1.6)
         case "Input Monitoring Needed":
-            showMessage("Input Monitoring", hideAfter: 2.2)
+            showMessage("Input Monitoring", detail: "", hideAfter: 2.2)
         case "Accessibility Needed":
-            showMessage("Accessibility", hideAfter: 2.2)
+            showMessage("Accessibility", detail: "", hideAfter: 2.2)
         default:
             hideSoon()
         }
+    }
+
+    func showFailure(title: String, message: String, canRetry: Bool) {
+        hideWorkItem?.cancel()
+        stopTimer()
+        panel.setContentSize(NSSize(width: canRetry ? 384 : 332, height: 72))
+        panel.ignoresMouseEvents = !canRetry
+        label.stringValue = title
+        detailLabel.stringValue = message
+        waveform.isHidden = true
+        progress.stopAnimation(nil)
+        progress.isHidden = true
+        retryButton.isHidden = !canRetry
+        positionPanel()
+        panel.alphaValue = 1
+        panel.orderFrontRegardless()
+        hide(after: canRetry ? 8.0 : 3.2)
     }
 
     private func buildContent() {
@@ -80,6 +101,8 @@ final class VoiceOverlayController: NSObject {
         detailLabel.font = .systemFont(ofSize: 10, weight: .regular)
         detailLabel.textColor = NSColor.white.withAlphaComponent(0.62)
         detailLabel.alignment = .left
+        detailLabel.maximumNumberOfLines = 2
+        detailLabel.lineBreakMode = .byTruncatingTail
 
         waveform.translatesAutoresizingMaskIntoConstraints = false
 
@@ -96,9 +119,18 @@ final class VoiceOverlayController: NSObject {
         progress.isDisplayedWhenStopped = false
         progress.translatesAutoresizingMaskIntoConstraints = false
 
+        retryButton.target = self
+        retryButton.action = #selector(retryClicked)
+        retryButton.bezelStyle = .rounded
+        retryButton.controlSize = .small
+        retryButton.font = .systemFont(ofSize: 11, weight: .semibold)
+        retryButton.isHidden = true
+        retryButton.translatesAutoresizingMaskIntoConstraints = false
+
         stack.addArrangedSubview(waveform)
         stack.addArrangedSubview(progress)
         stack.addArrangedSubview(textStack)
+        stack.addArrangedSubview(retryButton)
 
         panel.contentView = visual
         visual.addSubview(stack)
@@ -111,13 +143,17 @@ final class VoiceOverlayController: NSObject {
             waveform.widthAnchor.constraint(equalToConstant: 72),
             waveform.heightAnchor.constraint(equalToConstant: 26),
             progress.widthAnchor.constraint(equalToConstant: 18),
-            progress.heightAnchor.constraint(equalToConstant: 18)
+            progress.heightAnchor.constraint(equalToConstant: 18),
+            retryButton.widthAnchor.constraint(equalToConstant: 66)
         ])
     }
 
     private func showRecording() {
         hideWorkItem?.cancel()
         setRecordingLabels()
+        panel.setContentSize(NSSize(width: 272, height: 56))
+        panel.ignoresMouseEvents = true
+        retryButton.isHidden = true
         waveform.isHidden = false
         progress.stopAnimation(nil)
         progress.isHidden = true
@@ -130,6 +166,9 @@ final class VoiceOverlayController: NSObject {
     private func showProgress(_ message: String) {
         hideWorkItem?.cancel()
         stopTimer()
+        panel.setContentSize(NSSize(width: 272, height: 56))
+        panel.ignoresMouseEvents = true
+        retryButton.isHidden = true
         label.stringValue = message
         detailLabel.stringValue = modelTitleProvider()
         waveform.isHidden = true
@@ -140,14 +179,17 @@ final class VoiceOverlayController: NSObject {
         panel.orderFrontRegardless()
     }
 
-    private func showMessage(_ message: String, hideAfter delay: TimeInterval) {
+    private func showMessage(_ message: String, detail: String, hideAfter delay: TimeInterval) {
         hideWorkItem?.cancel()
         stopTimer()
+        panel.setContentSize(NSSize(width: 272, height: 56))
+        panel.ignoresMouseEvents = true
         label.stringValue = message
-        detailLabel.stringValue = ""
+        detailLabel.stringValue = detail
         waveform.isHidden = true
         progress.stopAnimation(nil)
         progress.isHidden = true
+        retryButton.isHidden = true
         positionPanel()
         panel.alphaValue = 1
         panel.orderFrontRegardless()
@@ -163,10 +205,17 @@ final class VoiceOverlayController: NSObject {
         let item = DispatchWorkItem { [weak self] in
             self?.stopTimer()
             self?.progress.stopAnimation(nil)
+            self?.panel.ignoresMouseEvents = true
             self?.panel.orderOut(nil)
         }
         hideWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    @objc private func retryClicked() {
+        hideWorkItem?.cancel()
+        panel.ignoresMouseEvents = true
+        retryHandler()
     }
 
     private func positionPanel() {

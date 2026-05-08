@@ -2,6 +2,13 @@ import AppKit
 import Foundation
 
 @MainActor
+struct DictationFailure {
+    let title: String
+    let message: String
+    let canRetry: Bool
+}
+
+@MainActor
 final class DictationCoordinator {
     let settings: SettingsStore
     let keychain: KeychainStore
@@ -13,6 +20,7 @@ final class DictationCoordinator {
     private let localParakeet: LocalParakeetTranscriptionService
     private let inserter: TextInserter
     private let onStatusChange: (String) -> Void
+    private let onFailure: (DictationFailure) -> Void
     private var activeTrigger: String?
     private var limitTimer: Timer?
 
@@ -42,7 +50,8 @@ final class DictationCoordinator {
         inserter: TextInserter,
         history: HistoryStore,
         lastRecordingStore: LastRecordingStore,
-        onStatusChange: @escaping (String) -> Void
+        onStatusChange: @escaping (String) -> Void,
+        onFailure: @escaping (DictationFailure) -> Void
     ) {
         self.settings = settings
         self.keychain = keychain
@@ -53,6 +62,7 @@ final class DictationCoordinator {
         self.history = history
         self.lastRecordingStore = lastRecordingStore
         self.onStatusChange = onStatusChange
+        self.onFailure = onFailure
     }
 
     func startDictation(trigger: String) {
@@ -66,7 +76,7 @@ final class DictationCoordinator {
                 startLimitTimer()
             } catch {
                 onStatusChange("Recording failed")
-                showError("Could not start recording", error)
+                presentFailure("Could not start recording", error)
                 activeTrigger = nil
             }
         }
@@ -87,14 +97,14 @@ final class DictationCoordinator {
                 try? FileManager.default.removeItem(at: recording.url)
                 activeTrigger = nil
                 onStatusChange("Failed")
-                showError("Could not cache recording", error)
+                presentFailure("Could not cache recording", error)
             }
         }
     }
 
     func retryLastRecording() {
         guard let cached = lastRecordingStore.cachedRecording else {
-            showError("No recording to retry", VoiceKeyError.noCachedRecording)
+            presentFailure("No recording to retry", VoiceKeyError.noCachedRecording)
             return
         }
 
@@ -174,7 +184,7 @@ final class DictationCoordinator {
             ))
             onStatusChange("Failed")
             activeTrigger = nil
-            showError("Dictation failed", error, offerRetry: true)
+            presentFailure("Dictation failed", error, offerRetry: true)
         }
 
         activeTrigger = nil
@@ -188,7 +198,7 @@ final class DictationCoordinator {
                 onStatusChange("Ready")
             } catch {
                 onStatusChange("Failed")
-                showError("Could not load local Parakeet", error)
+                presentFailure("Could not load local Parakeet", error)
             }
         }
     }
@@ -276,23 +286,12 @@ final class DictationCoordinator {
         return size.intValue
     }
 
-    private func showError(_ title: String, _ error: Error, offerRetry: Bool = false) {
-        let alert = NSAlert()
-        alert.messageText = title
-        let retryHint = offerRetry && canRetryLastRecording
-            ? "\n\nThe latest recording is cached. You can retry it from the VoiceKey menu, or choose Retry now."
-            : ""
-        alert.informativeText = sanitizedError(error) + retryHint
-        alert.alertStyle = .warning
-        if offerRetry && canRetryLastRecording {
-            alert.addButton(withTitle: "Retry")
-            alert.addButton(withTitle: "OK")
-            if alert.runModal() == .alertFirstButtonReturn {
-                retryLastRecording()
-            }
-        } else {
-            alert.runModal()
-        }
+    private func presentFailure(_ title: String, _ error: Error, offerRetry: Bool = false) {
+        onFailure(DictationFailure(
+            title: title,
+            message: sanitizedError(error),
+            canRetry: offerRetry && canRetryLastRecording
+        ))
     }
 
     private func sanitizedError(_ error: Error) -> String {

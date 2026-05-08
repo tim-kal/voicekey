@@ -34,6 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onStatusChange: { [weak self] status in
                 self?.setStatus(status)
                 self?.overlay?.update(status: status)
+            },
+            onFailure: { [weak self] failure in
+                self?.setStatus("Failed")
+                self?.overlay?.showFailure(
+                    title: failure.title,
+                    message: failure.message,
+                    canRetry: failure.canRetry
+                )
             }
         )
         overlay = VoiceOverlayController { [weak self] in
@@ -42,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.coordinator.recordingStatus
         } modelTitleProvider: { [weak self] in
             self?.coordinator.settings.overlayModelTitle ?? ""
+        } retryHandler: { [weak self] in
+            self?.coordinator.retryLastRecording()
         }
 
         configureStatusItem()
